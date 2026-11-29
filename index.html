@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>鐵杆三國 · 網頁戰術模擬器</title>
+  <style>
+    :root {
+      --bg: #0c0f17;
+      --panel: #161b28;
+      --panel-2: #1f2638;
+      --gold: #f5c249;
+      --text: #f3f5f9;
+      --muted: #9aa4b8;
+      --danger: #ff4d4f;
+      --heal: #38d9a9;
+      --border: rgba(255, 255, 255, 0.1);
+    }
+    * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      background: #06080d;
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
+      display: flex;
+      justify-content: center;
+      min-height: 100vh;
+    }
+    .app {
+      width: 100%;
+      max-width: 440px;
+      min-height: 100vh;
+      background: radial-gradient(circle at top, #1d253b 0%, var(--bg) 55%);
+      display: flex;
+      flex-direction: column;
+      border-left: 1px solid var(--border);
+      border-right: 1px solid var(--border);
+    }
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 12px;
+      background: rgba(12, 15, 23, 0.9);
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+    }
+    .res-group { display: flex; gap: 8px; flex-wrap: wrap; }
+    .res-pill {
+      background: var(--panel-2);
+      border: 1px solid rgba(245, 194, 73, 0.35);
+      padding: 4px 8px;
+      border-radius: 999px;
+      color: var(--gold);
+      font-weight: 600;
+    }
+
+    /* 戰場區 */
+    .battlefield {
+      position: relative;
+      padding: 10px;
+      background: linear-gradient(180deg, rgba(28, 18, 38, 0.75) 0%, rgba(18, 28, 45, 0.85) 100%);
+      border-bottom: 1px solid var(--border);
+    }
+    .side-label {
+      font-size: 11px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 4px;
+    }
+    .formation-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+    .slot {
+      position: relative;
+      min-height: 68px;
+      border-radius: 10px;
+      border: 1px dashed rgba(255, 255, 255, 0.16);
+      background: rgba(10, 13, 20, 0.55);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      padding: 4px;
+      text-align: center;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    .slot.empty { color: rgba(255, 255, 255, 0.25); font-size: 11px; }
+    .slot.acting { transform: scale(1.06); box-shadow: 0 0 14px var(--gold); border-color: var(--gold); z-index: 2; }
+    .slot.dead { opacity: 0.35; filter: grayscale(0.85); }
+
+    .faction-神 { border-color: #ffd43b; background: linear-gradient(160deg, rgba(255, 212, 59, 0.22), rgba(20, 24, 36, 0.9)); }
+    .faction-魔 { border-color: #cc5de8; background: linear-gradient(160deg, rgba(204, 93, 232, 0.24), rgba(20, 16, 30, 0.92)); }
+    .faction-魏 { border-color: #4dabf7; background: linear-gradient(160deg, rgba(77, 171, 247, 0.22), rgba(18, 24, 38, 0.9)); }
+    .faction-蜀 { border-color: #51cf66; background: linear-gradient(160deg, rgba(81, 207, 102, 0.22), rgba(18, 32, 24, 0.9)); }
+    .faction-吳 { border-color: #ff6b6b; background: linear-gradient(160deg, rgba(255, 107, 107, 0.22), rgba(34, 18, 22, 0.9)); }
+
+    .unit-name { font-size: 11px; font-weight: 700; line-height: 1.2; }
+    .unit-meta { font-size: 10px; color: var(--muted); }
+    .bar-wrap { width: 92%; height: 5px; background: rgba(0, 0, 0, 0.55); border-radius: 4px; overflow: hidden; margin-top: 3px; }
+    .hp-bar { height: 100%; background: linear-gradient(90deg, #ff4d4f, #ff922b); width: 100%; transition: width 0.2s ease; }
+    .mp-bar { height: 100%; background: #4dabf7; width: 50%; transition: width 0.2s ease; }
+
+    .float-dmg {
+      position: absolute;
+      top: -10px;
+      right: 4px;
+      font-size: 12px;
+      font-weight: 800;
+      color: #ffd43b;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+      pointer-events: none;
+      animation: floatUp 0.8s ease forwards;
+      z-index: 5;
+    }
+    @keyframes floatUp {
+      0% { opacity: 1; transform: translateY(0); }
+      100% { opacity: 0; transform: translateY(-22px); }
+    }
+
+    .battle-controls {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      justify-content: space-between;
+    }
+    button {
+      border: none;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      color: var(--text);
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+    }
+    button.primary { background: linear-gradient(135deg, #f59f00, #e8590c); color: #fff; border: none; }
+    button.accent { background: linear-gradient(135deg, #7950f2, #ae3ec9); color: #fff; border: none; }
+    button:active { transform: scale(0.97); }
+
+    .log-box {
+      margin-top: 8px;
+      height: 68px;
+      overflow-y: auto;
+      background: rgba(0, 0, 0, 0.45);
+      border-radius: 8px;
+      padding: 6px 8px;
+      font-size: 11px;
+      line-height: 1.45;
+      color: #dce2f0;
+    }
+
+    /* 分頁與主內容 */
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+    }
+    .tab-btn {
+      border-radius: 0;
+      border: none;
+      border-bottom: 2px solid transparent;
+      background: transparent;
+      padding: 10px 4px;
+      color: var(--muted);
+    }
+    .tab-btn.active { color: var(--gold); border-bottom-color: var(--gold); background: rgba(245, 194, 73, 0.08); }
+
+    .content { flex: 1; padding: 12px; overflow-y: auto; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+      margin-bottom: 10px;
+    }
+    .card-title { font-size: 13px; font-weight: 700; margin-bottom: 6px; color: var(--gold); }
+    .roster-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .hero-tile {
+      border-radius: 10px;
+      padding: 8px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      cursor: pointer;
+    }
+    .badge {
+      display: inline-block;
+      font-size: 10px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      margin-right: 4px;
+    }
+    select, input {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 8px;
+      font-size: 12px;
+      width: 100%;
+      margin-top: 4px;
+    }
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
+  </style>
+</head>
+<body>
+<div class="app">
+  <div class="topbar">
+    <div><strong>鐵杆三國</strong> · 戰術模擬</div>
+    <div class="res-group">
+      <span class="res-pill" id="resGold">元寶 ∞</span>
+      <span class="res-pill" id="resTicket">招募令 999</span>
+    </div>
+  </div>
+
+  <!-- 5v5 戰場區 -->
+  <div class="battlefield">
+    <div class="side-label">
+      <span>敵方陣容（前1 / 中2 / 後2）</span>
+      <span id="roundLabel">回合：0</span>
+    </div>
+    <div class="formation-grid" id="enemyGrid"></div>
+
+    <div class="side-label">
+      <span>我方陣容（支援同名上陣）</span>
+      <span id="auraLabel">光環：計算中</span>
+    </div>
+    <div class="formation-grid" id="allyGrid"></div>
+
+    <div class="battle-controls">
+      <button class="primary" id="btnStart">開始戰鬥</button>
+      <button id="btnSkip">跳過戰鬥</button>
+      <button id="btnResetBattle">重置狀態</button>
+    </div>
+    <div class="log-box" id="battleLog">點擊「開始戰鬥」或「跳過戰鬥」進行 5v5 回合推演，也可切換下方分頁調整陣容與養成。</div>
+  </div>
+
+  <!-- 導覽分頁 -->
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="lineup">布陣</button>
+    <button class="tab-btn" data-tab="train">養成</button>
+    <button class="tab-btn" data-tab="gacha">招募</button>
+    <button class="tab-btn" data-tab="gm">GM商城</button>
+  </div>
+
+  <div class="content" id="tabContent"></div>
+</div>
+
+<script>
+const GENERALS = [
+  { id: 'm_zhaoyun', name: '魔·趙雲', faction: '魔', role: '猛將', atk: 340, hp: 3100, def: 130, spd: 145, skillName: '龍魂破陣', skillMult: 2.1, effect: 'burn' },
+  { id: 'm_caocao', name: '魔·曹操', faction: '魔', role: '謀士', atk: 310, hp: 3300, def: 145, spd: 132, skillName: '亂世吞天', skillMult: 1.75, effect: 'stun' },
+  { id: 'm_dongzhuo', name: '魔·董卓', faction: '魔', role: '鎮衛', atk: 255, hp: 4300, def: 195, spd: 108, skillName: '魔王震獄', skillMult: 1.5, effect: 'shield' },
+  { id: 'm_sandao', name: '魔·三刀', faction: '魔', role: '猛將', atk: 365, hp: 2950, def: 120, spd: 152, skillName: '三刀斷魂', skillMult: 2.35, effect: 'crit' },
+  { id: 's_zhouyu', name: '神·周瑜', faction: '神', role: '方士', atk: 335, hp: 3050, def: 135, spd: 140, skillName: '赤壁業火', skillMult: 1.9, effect: 'burn' },
+  { id: 's_zhangjiao', name: '神·張角', faction: '神', role: '方士', atk: 325, hp: 3200, def: 140, spd: 128, skillName: '九天雷劫', skillMult: 1.85, effect: 'stun' },
+  { id: 'w_yuanshao', name: '袁紹', faction: '群', role: '謀士', atk: 290, hp: 3450, def: 150, spd: 122, skillName: '四世三公', skillMult: 1.65, effect: 'shield' }
+];
+
+const SEAL_OPTIONS = ['無', '物連+15%', '法連+15%', '必殺+20%', '破甲+18%', '迅捷+25速'];
+const TACTIC_OPTIONS = ['無', '甲·破軍戰法', '甲·固守戰法', '甲·疾風戰法'];
+
+// 站位順序：索引 0 為前排中位，1~2 為中排，3~4 為後排
+const state = {
+  tab: 'lineup',
+  tickets: 999,
+  selectedTrainIdx: 0,
+  ally: [
+    makeUnit('m_dongzhuo', 9),
+    makeUnit('m_zhaoyun', 10),
+    makeUnit('m_sandao', 10),
+    makeUnit('s_zhouyu', 9),
+    makeUnit('m_caocao', 9)
+  ],
+  enemy: [
+    makeUnit('w_yuanshao', 9),
+    makeUnit('s_zhangjiao', 9),
+    makeUnit('m_zhaoyun', 9),
+    makeUnit('s_zhouyu', 9),
+    makeUnit('m_caocao', 9)
+  ],
+  battleUnits: [],
+  running: false,
+  timer: null
+};
+
+function makeUnit(genId, star = 5) {
+  const base = GENERALS.find(g => g.id === genId) || GENERALS[0];
+  return {
+    uid: Math.random().toString(36).slice(2, 8),
+    genId: base.id,
+    star,
+    seal1: '必殺+20%',
+    seal2: '迅捷+25速',
+    tactic: '甲·破軍戰法'
+  };
+}
+
+function calcStats(u, team = []) {
+  const g = GENERALS.find(x => x.id === u.genId) || GENERALS[0];
+  const starScale = 1 + (u.star - 1) * 0.14;
+  let atk = g.atk * starScale;
+  let hp = g.hp * starScale;
+  let def = g.def * starScale;
+  let spd = g.spd + (u.star - 1) * 3;
+  let critBonus = 0.15;
+  let extraHit = 0;
+
+  [u.seal1, u.seal2].forEach(s => {
+    if (s === '物連+15%' || s === '法連+15%') extraHit += 0.15;
+    if (s === '必殺+20%') critBonus += 0.20;
+    if (s === '破甲+18%') def *= 0.82;
+    if (s === '迅捷+25速') spd += 25;
+  });
+  if (u.tactic === '甲·破軍戰法') atk *= 1.15;
+  if (u.tactic === '甲·固守戰法') hp *= 1.18;
+  if (u.tactic === '甲·疾風戰法') spd += 20;
+
+  // 陣營光環（同陣營 >= 3 人加成攻血 12%）
+  const sameFactionCount = team.filter(m => m && m.genId === u.genId || (GENERALS.find(x => x.id === m?.genId)?.faction === g.faction)).length;
+  if (sameFactionCount >= 3) {
+    atk *= 1.12;
+    hp *= 1.12;
+  }
+
+  return {
+    ...g,
+    star: u.star,
+    seal1: u.seal1,
+    seal2: u.seal2,
+    tactic: u.tactic,
+    atk: Math.round(atk),
+    maxHp: Math.round(hp),
+    hp: Math.round(hp),
+    mp: 50,
+    def: Math.round(def),
+    spd: Math.round(spd),
+    critBonus,
+    extraHit,
+    burn: 0,
+    stun: 0,
+    shield: 0,
+    alive: true
+  };
+}
+
+function getAuraSummary(team) {
+  const counts = {};
+  team.forEach(u => {
+    if (!u) return;
+    const f = GENERALS.find(g => g.id === u.genId)?.faction;
+    if (f) counts[f] = (counts[f] || 0) + 1;
+  });
+  const active = Object.entries(counts).filter(([, c]) => c >= 3).map(([f, c]) => `${f}(${c}人)+12%攻血`);
+  return active.length ? active.join(' / ') : '無同陣營3人光環';
+}
+
+function initBattleEntities() {
+  const allies = state.ally.map((u, idx) => u ? { ...calcStats(u, state.ally), side: 'ally', slot: idx } : null);
+  const enemies = state.enemy.map((u, idx) => u ? { ...calcStats(u, state.enemy), side: 'enemy', slot: idx } : null);
+  state.battleUnits = { allies, enemies };
+  document.getElementById('roundLabel').textContent = '回合：準備中';
+  document.getElementById('auraLabel').textContent = '光環：' + getAuraSummary(state.ally);
+  renderBattlefield();
+}
+
+function renderBattlefield() {
+  const renderSide = (elId, list) => {
+    const el = document.getElementById(elId);
+    el.innerHTML = '';
+    for (let i = 0; i < 5; i++) {
+      const u = list[i];
+      const div = document.createElement('div');
+      div.id = `${elId}-slot-${i}`;
+      if (!u) {
+        div.className = 'slot empty';
+        div.textContent = i === 0 ? '前排空位' : i < 3 ? '中排空位' : '後排空位';
+      } else {
+        const hpPct = Math.max(0, Math.min(100, (u.hp / u.maxHp) * 100));
+        const mpPct = Math.max(0, Math.min(100, u.mp));
+        div.className = `slot faction-${u.faction} ${u.alive ? '' : 'dead'}`;
+        div.innerHTML = `
+          <div class="unit-name">${u.name} <span style="color:var(--gold)">★${u.star}</span></div>
+          <div class="unit-meta">${u.role} · 速${u.spd}${u.burn ? ' · 🔥' : ''}${u.stun ? ' · 💫' : ''}</div>
+          <div class="bar-wrap"><div class="hp-bar" style="width:${hpPct}%"></div></div>
+          <div class="bar-wrap"><div class="mp-bar" style="width:${mpPct}%"></div></div>
+        `;
+      }
+      el.appendChild(div);
+    }
+  };
+  renderSide('enemyGrid', state.battleUnits.enemies || []);
+  renderSide('allyGrid', state.battleUnits.allies || []);
+}
+
+function appendLog(msg) {
+  const box = document.getElementById('battleLog');
+  box.innerHTML += `<div>${msg}</div>`;
+  box.scrollTop = box.scrollHeight;
+}
+
+function showFloat(side, slot, text, color = '#ffd43b') {
+  const el = document.getElementById(`${side === 'ally' ? 'allyGrid' : 'enemyGrid'}-slot-${slot}`);
+  if (!el) return;
+  const tag = document.createElement('div');
+  tag.className = 'float-dmg';
+  tag.style.color = color;
+  tag.textContent = text;
+  el.appendChild(tag);
+  setTimeout(() => tag.remove(), 800);
+}
+
+function pickTarget(foes) {
+  const alive = foes.filter(u => u && u.alive);
+  if (!alive.length) return null;
+  // 優先打前排（slot 0），其次中排（1,2），最後後排（3,4）
+  alive.sort((a, b) => a.slot - b.slot);
+  return alive[0];
+}
+
+function dealDamage(attacker, defender, mult, isSkill, logSilent = false) {
+  if (!defender || !defender.alive) return;
+  if (Math.random() < 0.08) {
+    if (!logSilent) {
+      appendLog(`${defender.name} 閃避了 ${attacker.name} 的攻擊！`);
+      showFloat(defender.side, defender.slot, '閃避', '#74c0fc');
+    }
+    return;
+  }
+  const isCrit = Math.random() < attacker.critBonus;
+  const critMult = isCrit ? 1.65 : 1.0;
+  let dmg = Math.max(40, Math.round((attacker.atk * mult * critMult) - defender.def * 0.45));
+
+  if (defender.shield > 0) {
+    const absorbed = Math.min(defender.shield, dmg);
+    defender.shield -= absorbed;
+    dmg -= absorbed;
+  }
+  defender.hp = Math.max(0, defender.hp - dmg);
+  defender.mp = Math.min(100, defender.mp + 20);
+  if (defender.hp <= 0) defender.alive = false;
+
+  if (!logSilent) {
+    appendLog(`${attacker.name}${isSkill ? `施放【${attacker.skillName}】` : '普攻'}對 ${defender.name} 造成 ${dmg} 點${isCrit ? '暴擊' : ''}傷害${defender.alive ? '' : '（擊殺）'}`);
+    showFloat(defender.side, defender.slot, `${isCrit ? '暴!' : ''}-${dmg}`, isCrit ? '#ff6b6b' : '#ffd43b');
+  }
+
+  if (isSkill) {
+    if (attacker.effect === 'burn') defender.burn = 2;
+    if (attacker.effect === 'stun') defender.stun = 1;
+    if (attacker.effect === 'shield') attacker.shield += Math.round(attacker.atk * 0.8);
+  }
+}
+
+function stepTurn(roundNum, logSilent = false) {
+  const all = [...state.battleUnits.allies, ...state.battleUnits.enemies]
+    .filter(u => u && u.alive)
+    .sort((a, b) => b.spd - a.spd);
+
+  for (const u of all) {
+    if (!u.alive) continue;
+    const foes = u.side === 'ally' ? state.battleUnits.enemies : state.battleUnits.allies;
+    if (!foes.some(f => f && f.alive)) return 'win';
+
+    if (u.burn > 0) {
+      const burnDmg = Math.round(u.atk * 0.35);
+      u.hp = Math.max(0, u.hp - burnDmg);
+      u.burn -= 1;
+      if (u.hp <= 0) { u.alive = false; continue; }
+      if (!logSilent) appendLog(`${u.name} 受到灼燒 ${burnDmg} 點傷害`);
+    }
+
+    if (u.stun > 0) {
+      u.stun -= 1;
+      if (!logSilent) appendLog(`${u.name} 處於眩暈狀態，本回合無法行動`);
+      continue;
+    }
+
+    const target = pickTarget(foes);
+    if (!target) return u.side === 'ally' ? 'ally_win' : 'enemy_win';
+
+    const useSkill = u.mp >= 100;
+    if (useSkill) {
+      u.mp = 0;
+      dealDamage(u, target, u.skillMult, true, logSilent);
+    } else {
+      u.mp = Math.min(100, u.mp + 35);
+      dealDamage(u, target, 1.0, false, logSilent);
+      if (Math.random() < u.extraHit && target.alive) {
+        dealDamage(u, target, 0.65, false, logSilent);
+      }
+    }
+
+    if (!foes.some(f => f && f.alive)) {
+      return u.side === 'ally' ? 'ally_win' : 'enemy_win';
+    }
+  }
+  return null;
+}
+
+function startAutoBattle() {
+  if (state.running) return;
+  initBattleEntities();
+  document.getElementById('battleLog').innerHTML = '';
+  state.running = true;
+  let round = 1;
+
+  const tick = () => {
+    if (!state.running) return;
+    if (round > 15) {
+      appendLog('達到 15 回合上限，判定防守方勝出！');
+      state.running = false;
+      return;
+    }
+    document.getElementById('roundLabel').textContent = `回合：${round} / 15`;
+    const result = stepTurn(round, false);
+    renderBattlefield();
+    if (result === 'ally_win') {
+      appendLog('<strong>★ 我方取得戰鬥勝利！</strong>');
+      state.running = false;
+      return;
+    }
+    if (result === 'enemy_win') {
+      appendLog('<strong>✖ 敵方取得戰鬥勝利，請調整布陣或養成再戰！</strong>');
+      state.running = false;
+      return;
+    }
+    round += 1;
+    state.timer = setTimeout(tick, 650);
+  };
+  tick();
+}
+
+function skipBattle() {
+  clearTimeout(state.timer);
+  state.running = false;
+  initBattleEntities();
+  document.getElementById('battleLog').innerHTML = '';
+  let winner = '平手/超時';
+  for (let r = 1; r <= 15; r++) {
+    const res = stepTurn(r, true);
+    if (res === 'ally_win') { winner = '我方勝利'; break; }
+    if (res === 'enemy_win') { winner = '敵方勝利'; break; }
+  }
+  renderBattlefield();
+  appendLog(`<strong>【快速結算】戰鬥結束：${winner}</strong>`);
+}
+
+function renderTab() {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === state.tab));
+  document.getElementById('resTicket').textContent = `招募令 ${state.tickets}`;
+  const box = document.getElementById('tabContent');
+
+  if (state.tab === 'lineup') {
+    box.innerHTML = `<div class="card"><div class="card-title">自訂我方 5 人陣容（允許同名武將重複上陣）</div></div>`;
+    for (let i = 0; i < 5; i++) {
+      const cur = state.ally[i];
+      const card = document.createElement('div');
+      card.className = 'card';
+      card.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <strong>位置 ${i + 1}（${i === 0 ? '前排' : i < 3 ? '中排' : '後排'}）</strong>
+          <button data-clear="${i}">卸下</button>
+        </div>
+        <select data-slot="${i}">
+          ${GENERALS.map(g => `<option value="${g.id}" ${cur && cur.genId === g.id ? 'selected' : ''}>[${g.faction}·${g.role}] ${g.name}</option>`).join('')}
+        </select>
+      `;
+      card.querySelector('select').addEventListener('change', e => {
+        const star = state.ally[i]?.star || 9;
+        state.ally[i] = makeUnit(e.target.value, star);
+        initBattleEntities();
+        renderTab();
+      });
+      card.querySelector('[data-clear]').addEventListener('click', () => {
+        state.ally[i] = null;
+        initBattleEntities();
+        renderTab();
+      });
+      box.appendChild(card);
+    }
+  } else if (state.tab === 'train') {
+    const validIndices = state.ally.map((u, idx) => u ? idx : -1).filter(idx => idx >= 0);
+    if (!validIndices.includes(state.selectedTrainIdx)) state.selectedTrainIdx = validIndices[0] ?? 0;
+    const u = state.ally[state.selectedTrainIdx];
+    if (!u) {
+      box.innerHTML = '<div class="card">目前上陣空位無武將，請先至「布陣」上陣武將。</div>';
+      return;
+    }
+    const st = calcStats(u, state.ally);
+    box.innerHTML = `
+      <div class="card">
+        <div class="card-title">選擇培養武將</div>
+        <select id="trainSelect">
+          ${state.ally.map((item, idx) => item ? `<option value="${idx}" ${idx === state.selectedTrainIdx ? 'selected' : ''}>位置${idx + 1}：${GENERALS.find(g => g.id === item.genId).name}（★${item.star}）</option>` : '').join('')}
+        </select>
+        <div style="margin-top:8px;font-size:12px;color:var(--muted);">
+          攻擊：<strong>${st.atk}</strong> ｜ 生命：<strong>${st.maxHp}</strong> ｜ 防禦：<strong>${st.def}</strong> ｜ 速度：<strong>${st.spd}</strong>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">升星強化（目前 ★${u.star} / 最高 ★13）</div>
+        <div class="row-2">
+          <button class="primary" id="btnStarUp">升 1 星</button>
+          <button class="accent" id="btnMaxStar">一鍵 ★13 滿星</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">將印、兵法與甲等戰法</div>
+        <label style="font-size:11px;color:var(--muted)">將印 / 兵法詞條 1</label>
+        <select id="seal1">${SEAL_OPTIONS.map(o => `<option ${u.seal1 === o ? 'selected' : ''}>${o}</option>`).join('')}</select>
+        <label style="font-size:11px;color:var(--muted);display:block;margin-top:6px;">將印 / 兵法詞條 2</label>
+        <select id="seal2">${SEAL_OPTIONS.map(o => `<option ${u.seal2 === o ? 'selected' : ''}>${o}</option>`).join('')}</select>
+        <label style="font-size:11px;color:var(--muted);display:block;margin-top:6px;">甲等戰法</label>
+        <select id="tactic">${TACTIC_OPTIONS.map(o => `<option ${u.tactic === o ? 'selected' : ''}>${o}</option>`).join('')}</select>
+      </div>
+    `;
+    document.getElementById('trainSelect').addEventListener('change', e => { state.selectedTrainIdx = Number(e.target.value); renderTab(); });
+    document.getElementById('btnStarUp').addEventListener('click', () => { u.star = Math.min(13, u.star + 1); initBattleEntities(); renderTab(); });
+    document.getElementById('btnMaxStar').addEventListener('click', () => { u.star = 13; initBattleEntities(); renderTab(); });
+    document.getElementById('seal1').addEventListener('change', e => { u.seal1 = e.target.value; initBattleEntities(); renderTab(); });
+    document.getElementById('seal2').addEventListener('change', e => { u.seal2 = e.target.value; initBattleEntities(); renderTab(); });
+    document.getElementById('tactic').addEventListener('change', e => { u.tactic = e.target.value; initBattleEntities(); renderTab(); });
+  } else if (state.tab === 'gacha') {
+    box.innerHTML = `
+      <div class="card">
+        <div class="card-title">神魔名將招募</div>
+        <button class="primary" id="btnTenPull" style="width:100%">消耗 10 張招募令 · 十連抽</button>
+        <div id="gachaResult" class="roster-grid" style="margin-top:10px;"></div>
+      </div>
+    `;
+    document.getElementById('btnTenPull').addEventListener('click', () => {
+      if (state.tickets < 10) return alert('招募令不足，可至 GM 商城領取！');
+      state.tickets -= 10;
+      document.getElementById('resTicket').textContent = `招募令 ${state.tickets}`;
+      const resEl = document.getElementById('gachaResult');
+      resEl.innerHTML = '';
+      for (let i = 0; i < 10; i++) {
+        const g = GENERALS[Math.floor(Math.random() * GENERALS.length)];
+        const d = document.createElement('div');
+        d.className = `hero-tile faction-${g.faction}`;
+        d.innerHTML = `<div class="unit-name">${g.name}</div><div class="unit-meta">${g.faction}陣營 · ${g.role}</div>`;
+        resEl.appendChild(d);
+      }
+    });
+  } else if (state.tab === 'gm') {
+    box.innerHTML = `
+      <div class="card">
+        <div class="card-title">GM 福利與自選武將箱</div>
+        <button class="accent" id="btnRefill" style="width:100%">一鍵補充 999 招募令</button>
+        <div style="margin-top:10px;font-size:12px;">選擇武將直接替換至我方位置 2（主C位）：</div>
+        <select id="gmPickHero">
+          ${GENERALS.map(g => `<option value="${g.id}">${g.name}（${g.faction}·${g.role}）</option>`).join('')}
+        </select>
+        <button class="primary" id="btnGrantHero" style="width:100%;margin-top:8px;">發放並上陣（★13）</button>
+      </div>
+    `;
+    document.getElementById('btnRefill').addEventListener('click', () => {
+      state.tickets += 999;
+      renderTab();
+    });
+    document.getElementById('btnGrantHero').addEventListener('click', () => {
+      const gid = document.getElementById('gmPickHero').value;
+      state.ally[1] = makeUnit(gid, 13);
+      initBattleEntities();
+      appendLog(`GM 發放【${GENERALS.find(g => g.id === gid).name} ★13】並部署至位置 2！`);
+    });
+  }
+}
+
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    state.tab = btn.dataset.tab;
+    renderTab();
+  });
+});
+document.getElementById('btnStart').addEventListener('click', startAutoBattle);
+document.getElementById('btnSkip').addEventListener('click', skipBattle);
+document.getElementById('btnResetBattle').addEventListener('click', () => {
+  clearTimeout(state.timer);
+  state.running = false;
+  initBattleEntities();
+});
+
+initBattleEntities();
+renderTab();
+</script>
+</body>
+</html>
